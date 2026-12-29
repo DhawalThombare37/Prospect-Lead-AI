@@ -1,194 +1,265 @@
 # AI Lead Generation Agent
 
-A full-stack, compliance-first **AI Lead Generation Agent** web application. Users enter natural-language queries (e.g., *"Find CTOs at SaaS startups in Pune with 50-200 employees"*), preview and edit the AI-extracted filters, optionally describe what they offer, fetch professional profiles from pluggable compliant providers, deduplicate against a GDPR/DPDP suppression list, score and enrich leads with an AI pipeline, persist them in MySQL 8 or PostgreSQL (including Neon), and export them to CSV/XLSX from a React dashboard. Lead details explain the fit, suggest a role-relevant conversation angle, and draft a multi-sentence, offer-aware outreach message without inventing events or results.
+<p align="center">
+  Discover relevant prospects, understand why they fit, and write thoughtful outreach—without juggling spreadsheets and disconnected tools.
+</p>
 
-> **Local development:** SQLite, deterministic local rules, GitHub public profiles, and CSV import are available. Groq and Hunter can be configured for hosted AI and professional-email data; their free quotas and terms are controlled by those services.
+<p align="center">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white">
+  <img alt="React 18" src="https://img.shields.io/badge/UI-React_18-61DAFB?logo=react&logoColor=20232A">
+  <img alt="Neon Postgres" src="https://img.shields.io/badge/Database-Neon_Postgres-00E599?logo=postgresql&logoColor=20232A">
+</p>
 
----
+An AI-assisted prospecting workspace for searching, reviewing, and organizing leads. Describe the people and companies you want to reach; the app turns that request into filters, searches configured data sources, analyzes the results, and drafts personalized outreach based on available profile evidence.
 
-## Architecture
+> **Deployment note:** The current Render setup uses FastAPI background tasks (`TASK_RUNNER=fastapi`) because Render does not offer a free Background Worker. A separate Celery + Redis worker is supported for deployments that can run one.
+
+## What you can do
+
+- **Search in natural language** and review or adjust the filters before starting a search.
+- **Find prospects** through supported providers such as GitHub, Prospeo, Apollo, and Hunter, or import a CSV.
+- **Review lead fit** with an AI score, fit analysis, supporting evidence, timing insights, and a relevant conversation angle.
+- **Draft personalized outreach** grounded in the lead and company information available to the app.
+- **Manage leads** with search history, notes, filtering, and CSV/XLSX exports.
+- **Protect opt-outs** with an account-specific suppression list for email addresses and profile URLs.
+- **Bring provider credentials** in Settings. User-supplied provider keys are encrypted before being stored.
+
+AI-generated scores and drafts are suggestions. Verify prospect information before using it in outreach.
+
+## How it works
 
 ```mermaid
 flowchart LR
-    U["React 18 + Vite UI"] -->|Neon Auth JWT + REST| API["FastAPI Backend"]
-    API -->|Queue Job| W["Celery Worker / FastAPI BackgroundTasks"]
-    API --> DB[("MySQL 8 / Neon PostgreSQL")]
-    W --> DB
-    W -->|Broker| R[("Redis")]
-
-    subgraph Agent["6-Step AI Agent Pipeline"]
-        S1["1. Query Understanding (LLMClient)"]
-        S2["2. Provider Search (LeadSourceProvider)"]
-        S3["3. Dedup + Suppression Check"]
-        S4["4. Batched Scoring (0-100)"]
-        S5["5. Fit + Conversation Angle + Outreach Draft"]
-        S6["6. Persist + Progress %"]
-        S1 --> S2 --> S3 --> S4 --> S5 --> S6
-    end
-
-    W --> Agent
-    S1 -->|Groq / Ollama / LocalRules / Claude| LLM["LLMClient Interface"]
-    S2 -->|CSV / GitHub / Hunter / Apollo / Prospeo / PDL| PROV["Provider Registry"]
+    Browser["React + TypeScript"] -->|"Sign-in / session"| Auth["Neon Managed Better Auth"]
+    Browser -->|"REST requests + JWT"| API["FastAPI"]
+    API --> DB[("Neon PostgreSQL")]
+    API --> Sources["Lead providers / CSV"]
+    API --> LLM["Configured AI provider"]
+    API --> Jobs["FastAPI BackgroundTasks<br/>(current Render setup)"]
+    Jobs --> DB
+    API -. "Optional queued jobs" .-> Redis["Redis"]
+    Redis -.-> Worker["Celery worker"]
+    Worker --> DB
 ```
 
----
+### Search pipeline
 
-## Compliance & Privacy (GDPR / DPDP)
+1. Parse the request into editable prospect filters.
+2. Search the selected provider and normalize its results.
+3. Deduplicate prospects and apply the signed-in user's suppression entries.
+4. Score the remaining leads against the search criteria.
+5. Generate fit notes, evidence, a conversation angle, and an outreach draft.
+6. Save the results and report job progress in the app.
 
-- **No LinkedIn scraping or browser automation.**
-- All leads record their exact `source` (`mock`, `csv`, `github`, `hunter`, `apollo`, `prospeo`, `pdl`).
-- Leads stay unique per account; repeat searches link matching existing leads to the new search so they still appear in that search's results.
-- **Suppression List:** Per-user email/profile URL entries are skipped during search runs and CSV imports. Existing leads must be deleted separately when erasure is requested.
-- **Search history:** Individual history entries can be deleted; saved leads remain in the Leads list.
-- **Lead deletion:** Delete one lead with `DELETE /leads/{id}`, selected leads with `POST /leads/bulk-delete`, or all of the signed-in user's leads with `DELETE /leads`. Deletion removes lead notes/search links and does not create suppression entries, so a future search can find the person again.
-- **Server-side Key Encryption:** Optional provider API keys are encrypted at rest with **Fernet** (`cryptography`) and scoped to the owning user. All app instances must share a stable `FERNET_KEY`.
+## Technology
 
----
+| Area | Technology |
+| --- | --- |
+| Frontend | React 18, TypeScript, Vite, React Router |
+| API | Python 3.12, FastAPI, Pydantic |
+| Persistence | SQLAlchemy, Alembic, Neon PostgreSQL (hosted), SQLite (local development) |
+| Authentication | Neon Managed Better Auth; the API validates Neon-issued JWTs |
+| AI | Groq by default; Anthropic, Ollama, and deterministic local rules are also supported |
+| Lead sources | GitHub, Prospeo, Apollo, Hunter, PDL, CSV, and mock provider |
+| Background work | FastAPI BackgroundTasks for the current free Render setup; optional Celery + Redis |
+| Containers | Docker; Nginx serves the built frontend image |
 
-## Docker deployment
+The hosted setup uses Groq and does **not** require Ollama. Ollama is only needed if you explicitly choose an Ollama mode and run an Ollama server yourself. Groq rate limits are retried once; if the limit persists, the app reports that the user should wait and try again.
 
-This Compose setup runs the production frontend image, FastAPI API, Celery worker, and a
-private Redis service. PostgreSQL and authentication remain on Neon; no local database
-container is started.
+## Lead providers and usage
 
-1. Copy `.env.example` to `.env` and configure the Neon pooled PostgreSQL URL, Neon Auth
-   URLs, exact frontend origin, and frontend/API URLs. Generate unique stable values for
-   `SECRET_KEY` and `FERNET_KEY`:
-   ```bash
-   python -c "import secrets; print(secrets.token_urlsafe(48))"
-   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-   ```
-   Never commit `.env` or `.env.local`. Keep `FERNET_KEY` unchanged after users save
-   provider keys.
-2. Run the Alembic migration once before starting or updating the app:
-   ```bash
-   docker compose run --rm backend alembic upgrade head
-   ```
-3. Build and start the services:
-   ```bash
-   docker compose up --build -d
-   ```
-4. Open the frontend at `http://localhost:8080`. The API is published at
-   `http://localhost:8000`; configure HTTPS and a reverse proxy/load balancer before
-   exposing these containers publicly.
+Provider access, pricing, and quotas belong to the provider and can change. Check the terms for the account whose API key you use.
 
-The frontend is built into static assets and served by unprivileged Nginx. The backend
-and worker run as a non-root user. Compose does not mount source code, run development
-servers, include example credentials, or publish Redis. Platform deployments should
-configure the same environment values through the platform's secret settings and run
-`alembic upgrade head` as a release/migration command.
+| Provider | What to know |
+| --- | --- |
+| **GitHub** | Uses the official public API and can be used without a paid key. GitHub rate limits apply. Without a token, this app retrieves details for up to 12 profiles per search; with a token, up to 25. Public profiles may not include a work email. |
+| **Prospeo** | Requires an API key and uses credits: one credit per non-empty search page, up to 25 results. Email or phone details may require separate reveal/enrichment. Any free trial credits depend on the Prospeo account. |
+| **Apollo and Hunter** | Optional integrations; do not assume they are free. Provider access, signup requirements (which may include a work email), and free credits vary by account and plan. Add your own key in **Settings** to use them. |
+| **CSV** | Import a prospect list you already have. |
 
-### Neon email and password sign-in
+Users can store their own provider keys in **Settings → Optional Provider API Keys**. Keys are encrypted at rest with Fernet and scoped to the user's account. The operator must keep the same `FERNET_KEY` across deployments; changing it makes previously stored keys unreadable.
 
-The frontend uses Neon Managed Better Auth for registration, email verification, sign-in,
-and session restoration. The backend verifies Neon JWTs with the branch JWKS URL. Vite
-needs `VITE_NEON_AUTH_URL` in `frontend/.env.local` (copy the `NEON_AUTH_BASE_URL` value
-from the repo-root `.env.local`); hosted frontend builds need the same variable in their
-build environment.
+## Data, authentication, and privacy controls
 
-Email verification is required. When a verified Neon email matches an existing
-application account in the backend's current database, the backend links that Neon
-identity to the existing user row. Its leads, searches, provider keys, and suppression
-entries remain attached to that row. Existing local password hashes cannot be transferred
-to Neon, so users create a Neon account and choose a password there.
+- Neon Managed Better Auth handles sign-up, email verification, sign-in, and sessions. The app does not store users' passwords.
+- Neon PostgreSQL stores the app's user-linked leads, notes, searches, provider-key records, and suppression entries.
+- The API checks the signed-in identity and scopes user data to that account.
+- Suppression entries are account-specific and are checked during searches and CSV imports. They provide an opt-out workflow; they do not certify that an organization or campaign is legally compliant.
+- Removing a suppression entry allows a future search to find that person again. A suppression entry does not delete a lead that is already saved; delete that lead separately if needed.
+- Local and hosted secrets belong in environment settings, never in Git. Keep `.env`, `.env.local`, and provider keys private.
 
-This identity link does not move records from a separate local SQLite database into
-Neon's database. That requires a separate, account-scoped data copy; keep the source
-database until the copy is verified. Encrypted provider API keys are not copied and must
-be entered again in Settings. Using a different email starts a separate account unless
-the data is explicitly copied to it.
+## Run locally
 
-Email/password accounts verify their email once at signup; subsequent password sign-ins
-do not require another code. Google sign-in uses Google's account verification and has no
-additional Neon OTP. For production Google OAuth, configure your own Google OAuth app in
-Neon Auth and add the deployed app origin as a trusted domain.
+### 1. Configure environment
 
-The old FastAPI password endpoints return `410 Gone` by default. `LEGACY_AUTH_ENABLED`
-exists only as an explicit local compatibility switch; do not enable it on a public
-backend.
+Use the repo-root `.env.local` for backend settings such as `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, and your selected AI provider. The frontend needs its own `frontend/.env.local`:
 
-Add provider keys in **Settings → Optional Provider API Keys** to store them encrypted per user; Apollo keys are configured there and are never read from a shared server environment variable. Then select the provider in the search dashboard. Apollo API access depends on your plan, and search results omit email and phone. Prospeo is available through its API on all plans, but each non-empty search page costs 1 credit (up to 25 results); search results do not reveal email or mobile, which require separate enrichment. Hunter's company discovery operation is free; finding emails uses your Hunter account credits and is limited by its plan. GitHub is a public-profile source, most useful for engineering prospects; its search tries titles and company terms independently to avoid over-constraining a single query. Anonymous profile-detail lookups are capped, and emails are not guaranteed.
+```env
+VITE_API_BASE_URL=http://localhost:8000
+VITE_NEON_AUTH_URL=<copy the matching NEON_AUTH_BASE_URL>
+```
 
-The Leads page shows unique saved lead records for the current filters, including source; CSV/XLSX exports use the same filters. A person found again in a later search is linked to that search rather than duplicated. Search history's Results count is the number of unique leads matched to that search, including previously saved profiles.
+For AI without an external API key, set `LLM_PROVIDER=local_rules`. For Groq, set `LLM_PROVIDER=groq` and configure `GROQ_API_KEY`.
 
-To honor a do-not-contact request, open **Settings → GDPR / DPDP Opt-Out & Suppression List**, add the person's email and/or profile URL, and keep the entry in the list. Future searches and CSV imports for your account skip those identifiers. This does not erase an already saved lead; delete it separately from the Leads page if erasure is requested. The list is account-specific and is not shared with the upstream provider.
+Generate unique secrets for deployments and keep the Fernet key stable. Run the Fernet command after installing the backend dependencies so `cryptography` is available:
 
----
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
 
-## Local Development (Without Docker)
+### 2. Start the backend
 
-### Backend
-```bash
+```powershell
 cd backend
-python -m venv .venv
-# Windows: .venv\Scripts\activate | Linux/macOS: source .venv/bin/activate
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-
-# For the hosted setup, the backend also reads the repo-root .env.local
-# created by Neon CLI; add GROQ_API_KEY and LLM_PROVIDER=groq there.
-# For offline local development, set LLM_PROVIDER=local_rules instead.
 uvicorn app.main:app --reload --port 8000
 ```
-Run migrations before starting the backend with Neon/PostgreSQL:
-```bash
-alembic upgrade head
-```
-SQLite development databases get the lead-research columns added automatically at startup.
 
-### Frontend
-```bash
+If using PostgreSQL/Neon, run `alembic upgrade head` before starting the backend and whenever the schema changes. With SQLite, the app creates its development tables at startup.
+
+### 3. Start the frontend
+
+In a second terminal:
+
+```powershell
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
----
+Open the local URL printed by Vite. The API health endpoint is `/health`, and interactive API documentation is available at `/docs` on the backend.
 
-## Running Tests
+## Deploy on Render
 
-### Backend (`pytest`)
-```bash
+The app is deployed as separate Render services rather than as a single Compose service.
+
+### Backend API
+
+- Create a **Web Service** connected to this repository and the deployment branch.
+- Choose **Docker** and set **Root Directory** to `backend`.
+- Set `PORT=8000` to match the backend container.
+- Configure the backend variables listed in [Environment variables](#environment-variables).
+- Set `TASK_RUNNER=fastapi` for the current free-tier setup.
+- Run `alembic upgrade head` before deploying schema changes.
+
+### Frontend
+
+- Create a **Static Site** with root directory `frontend`.
+- Build command: `npm ci && npm run build`
+- Publish directory: `dist`
+- Set `VITE_API_BASE_URL` to the public HTTPS URL of the backend.
+- Set `VITE_NEON_AUTH_URL` to the Auth URL for the same Neon branch used by the backend.
+- Add a rewrite rule: source `/*`, destination `/index.html`, action **Rewrite**. This lets client-side routes load on refresh.
+
+Vite values are embedded at build time. Redeploy the frontend after changing either `VITE_` variable.
+
+After the frontend has a public URL:
+
+1. Set backend `CORS_ORIGINS` to the exact frontend origin (for example, `https://your-app.onrender.com`, without a trailing slash).
+2. Add that same frontend origin to **Neon Auth → Configuration → Domains** on the branch used by the app.
+3. Redeploy the backend after changing its environment variables.
+
+### Background jobs on Render
+
+On the current free setup, `TASK_RUNNER=fastapi` runs search jobs inside the API process. A separate worker is not required, and Redis is not used by job processing in this mode. Free services can sleep or restart, so long-running work is less reliable.
+
+For queued jobs on a deployment with a paid worker, provision Redis, set `TASK_RUNNER=celery` and `REDIS_URL` on the API and worker, then create a **Background Worker** using the backend Dockerfile and this command:
+
+```text
+celery -A app.worker.celery_app worker --loglevel=info --concurrency=2
+```
+
+## Docker Compose
+
+Compose runs the frontend container, API, Celery worker, and private Redis. Neon PostgreSQL and Neon Auth remain external.
+
+1. Copy `.env.example` to `.env` and fill in the values. Generate unique `SECRET_KEY` and `FERNET_KEY` values as shown above.
+2. Apply migrations:
+
+   ```powershell
+   docker compose run --rm backend alembic upgrade head
+   ```
+
+3. Build and start:
+
+   ```powershell
+   docker compose up --build -d
+   ```
+
+4. Open the frontend at `http://localhost:8080`; the API is at `http://localhost:8000`.
+
+The Compose configuration uses Celery + Redis. Do not expose Redis publicly. Never commit the populated `.env` file.
+
+## Environment variables
+
+Configure secrets in your hosting provider's secret manager. Do not add secret values to the frontend.
+
+### Backend
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Neon PostgreSQL connection string; use the pooled application URL. |
+| `NEON_AUTH_BASE_URL` | Managed Auth URL for the selected Neon branch. |
+| `NEON_AUTH_JWKS_URL` | Neon Auth JWKS endpoint used by the API to validate tokens. |
+| `SECRET_KEY` | Strong, unique application signing secret. |
+| `FERNET_KEY` | Fernet key used to encrypt stored provider credentials; keep stable. |
+| `CORS_ORIGINS` | Exact public frontend origin(s), comma-separated if needed. |
+| `APP_ENV` / `DEBUG` | Use `APP_ENV=production` and `DEBUG=false` when hosted. |
+| `LEGACY_AUTH_ENABLED` | Keep `false` for the Neon Auth deployment. |
+| `LLM_PROVIDER` | For example, `groq`, `anthropic`, `ollama`, or `local_rules`. |
+| `GROQ_API_KEY` | Required when `LLM_PROVIDER=groq`. |
+| `TASK_RUNNER` | `fastapi` for the current Render free setup; `celery` when using a worker. |
+| `REDIS_URL` | Required for Celery + Redis; not used for jobs in FastAPI mode. |
+
+Optional shared provider keys include `GITHUB_TOKEN`, `PROSPEO_API_KEY`, `HUNTER_API_KEY`, `PDL_API_KEY`, and other configured provider credentials. Users can instead add their own keys in Settings.
+
+### Frontend build
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_API_BASE_URL` | Public HTTPS URL of the FastAPI backend. |
+| `VITE_NEON_AUTH_URL` | Neon Auth URL for the same branch as the backend. |
+
+Only public URLs belong in `VITE_` variables; Vite embeds them in browser-visible assets.
+
+## Tests
+
+Backend:
+
+```powershell
 cd backend
 pytest -v
 ```
-Covers:
-- Natural-language query parsing & ambiguity detection (`test_query_parser.py`)
-- Deduplication across email, profile URL, name+company, and suppression list (`test_deduplication.py`)
-- Batched AI lead scoring (`test_scoring.py`)
-- Provider registry, public providers, Hunter response handling, and CSV import (`test_providers.py`)
-- JWT auth/refresh, Fernet roundtrip, search job flow, export CSV/XLSX, and GDPR delete (`test_security_and_api.py`)
 
-### Frontend (`vitest`)
-```bash
+Frontend:
+
+```powershell
 cd frontend
 npm test
+npm run build
 ```
 
----
+## Repository layout
 
-## Adding a New Lead Provider
-
-Adding a new provider requires **zero changes outside `backend/app/providers/`** (`providers/__init__.py` auto-discovers every module in the package).
-
-1. Create a new file, e.g. `backend/app/providers/my_provider.py`:
-   ```python
-   from typing import List
-   from app.providers.base import LeadSourceProvider, RawLead
-   from app.providers.registry import register_provider
-   from app.schemas.search import SearchFilters
-
-   @register_provider
-   class MyCustomProvider(LeadSourceProvider):
-       name = "my_custom"
-       display_name = "My Custom Provider (Free)"
-       description = "Fetches leads from MyCustom open API."
-       requires_api_key = False
-       is_free = True
-
-       async def search(
-           self, filters: SearchFilters, page: int = 1, page_size: int = 25
-       ) -> List[RawLead]:
-           # Query your compliant API and return RawLead items
-           return []
-   ```
-2. Restart the backend. `GET /providers` and the Dashboard provider dropdown automatically include `"My Custom Provider (Free)"`.
+```text
+backend/
+  app/
+    agent/       Search, scoring, enrichment, and persistence pipeline
+    ai/          LLM clients and local-rule mode
+    api/         FastAPI routes
+    providers/   Lead-source integrations
+  alembic/       Database migrations
+  tests/         Backend tests
+frontend/
+  src/
+    api/         Backend API client
+    components/  Shared UI components
+    context/     Authentication and app state
+    pages/       Dashboard, leads, history, settings, and auth screens
+docker-compose.yml
+README.md
+```
