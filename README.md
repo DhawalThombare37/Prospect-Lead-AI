@@ -91,7 +91,7 @@ Users can store their own provider keys in **Settings → Optional Provider API 
 - Removing a suppression entry allows a future search to find that person again. A suppression entry does not delete a lead that is already saved; delete that lead separately if needed.
 - Local and hosted secrets belong in environment settings, never in Git. Keep `.env`, `.env.local`, and provider keys private.
 
-## Screenshot
+## Screenshots
 <img width="1365" height="597" alt="image" src="https://github.com/user-attachments/assets/be7fe129-6949-49fc-94a7-db542d207656" />
 <img width="1358" height="595" alt="image" src="https://github.com/user-attachments/assets/5797185f-5ef3-4f55-9e45-c375027bc512" />
 <img width="1365" height="592" alt="image" src="https://github.com/user-attachments/assets/6b62986d-383d-4224-b6a4-e87b760ec34b" />
