@@ -272,3 +272,12 @@ frontend/
 docker-compose.yml
 README.md
 ```
+
+# 📄 License
+
+This project is licensed under the MIT License — see the LICENSE file for details.
+
+# ⭐ Support
+
+If you found this project helpful, please consider giving it a star on GitHub! It helps others discover the project and motivates further development.
+
