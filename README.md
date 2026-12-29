@@ -1,4 +1,4 @@
-# AI Lead Generation Agent
+# <h1 align="center"> AI Lead Generation Agent </h1>
 
 <p align="center">
   Discover relevant prospects, understand why they fit, and write thoughtful outreach—without juggling spreadsheets and disconnected tools.
@@ -13,6 +13,8 @@
 
 An AI-assisted prospecting workspace for searching, reviewing, and organizing leads. Describe the people and companies you want to reach; the app turns that request into filters, searches configured data sources, analyzes the results, and drafts personalized outreach based on available profile evidence.
 
+Live link (deployed on Render): https://prospect-lead-ai-1.onrender.com/login
+ 
 > **Deployment note:** The current Render setup uses FastAPI background tasks (`TASK_RUNNER=fastapi`) because Render does not offer a free Background Worker. A separate Celery + Redis worker is supported for deployments that can run one.
 
 ## What you can do
@@ -88,6 +90,13 @@ Users can store their own provider keys in **Settings → Optional Provider API 
 - Suppression entries are account-specific and are checked during searches and CSV imports. They provide an opt-out workflow; they do not certify that an organization or campaign is legally compliant.
 - Removing a suppression entry allows a future search to find that person again. A suppression entry does not delete a lead that is already saved; delete that lead separately if needed.
 - Local and hosted secrets belong in environment settings, never in Git. Keep `.env`, `.env.local`, and provider keys private.
+
+## Screenshot
+<img width="1365" height="597" alt="image" src="https://github.com/user-attachments/assets/be7fe129-6949-49fc-94a7-db542d207656" />
+<img width="1358" height="595" alt="image" src="https://github.com/user-attachments/assets/5797185f-5ef3-4f55-9e45-c375027bc512" />
+<img width="1365" height="592" alt="image" src="https://github.com/user-attachments/assets/6b62986d-383d-4224-b6a4-e87b760ec34b" />
+<img width="1357" height="597" alt="image" src="https://github.com/user-attachments/assets/ee155af1-2e7d-4f1b-940e-36b436cd28e1" />
+
 
 ## Run locally
 
